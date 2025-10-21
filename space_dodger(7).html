@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Star Fighter — Retro Pixel Game</title>
+  <style>
+    :root{--bg:#0b1221;--panel:#0f1724;--accent:#6ee7b7;--danger:#ff6b6b;--glass: rgba(255,255,255,0.04);--ui:14px/1.2 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#071020);font:var(--ui);color:#e6eef6;direction:ltr}
+    [dir=rtl]{direction:rtl;text-align:right}*{box-sizing:border-box}
+    .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px}
+    .card{width:100%;max-width:920px;border-radius:12px;padding:18px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 6px 30px rgba(2,6,23,0.6);backdrop-filter: blur(6px);display:grid;grid-template-columns:1fr 320px;gap:18px}
+    header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+    h1{font-size:18px;margin:0}.controls{display:flex;gap:8px;align-items:center}
+    button{appearance:none;border:0;padding:8px 12px;border-radius:8px;background:var(--panel);color:inherit;cursor:pointer;font-weight:600}
+    button.primary{background:linear-gradient(90deg,#093b3b,#056b66);color:white}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04)}
+    .game-area{background:linear-gradient(180deg,#041021,#031221);border-radius:10px;padding:10px;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden}
+    canvas{width:100%;height:540px;max-height:66vh;border-radius:8px;background:linear-gradient(180deg,#021018,#001018);display:block}
+    .sidebar{padding:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:10px;align-self:start}
+    .stat{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--glass);margin-bottom:8px}
+    .hint{font-size:13px;color: #bcd5e0;margin-top:8px}.footer{font-size:13px;color:#9fb0c5;margin-top:6px}
+    .big{font-size:20px;font-weight:700}.small{font-size:12px}
+    @media (max-width:900px){.card{grid-template-columns:1fr}.sidebar{order:2}.game-area{order:1}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+<div class="card" role="application" aria-label="Star Fighter Game" dir="ltr">
+<header>
+<h1>Star Fighter / ستار فايتر</h1>
+<div class="controls">
+<button id="startBtn" class="primary">Start / ابدأ</button>
+<button id="pauseBtn" class="ghost">Pause / توقف</button>
+<button id="resetBtn" class="ghost">Reset / إعادة</button>
+</div>
+</header>
+<section class="game-area">
+<canvas id="gameCanvas" width="800" height="540"></canvas>
+<div class="hint" id="hintText">Use ← → or A D to move. On touch devices use the buttons below.<br>استخدم الأسهم ← → أو A D للتحرك. على الأجهزة اللمسية استخدم الأزرار أدناه</div>
+</section>
+<aside class="sidebar">
+<div class="stat"><div id="scoreLabel">Score / النقاط</div><div id="score" class="big">0</div></div>
+<div class="stat"><div id="livesLabel">Lives / الحياة</div><div id="lives" class="big">3</div></div>
+<div class="stat"><div id="levelLabel">Level / المستوى</div><div id="level" class="big">1</div></div>
+</aside>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('gameCanvas');
+const ctx=canvas.getContext('2d');
+const startBtn=document.getElementById('startBtn');
+const pauseBtn=document.getElementById('pauseBtn');
+const resetBtn=document.getElementById('resetBtn');
+const scoreEl=document.getElementById('score');
+const livesEl=document.getElementById('lives');
+const levelEl=document.getElementById('level');
+const crashSound=new Audio('https://www.soundjay.com/mechanical/sounds/explosion-01.mp3');
+const boostSound=new Audio('https://www.soundjay.com/button/sounds/button-16.mp3');
+const state={running:false,paused:false,score:0,lives:3,level:1,speed:1,player:{x:400,y:460,w:44,h:28,vx:0},asteroids:[],lastSpawn:0,spawnInterval:1000,keys:{left:false,right:false,boost:false},lastTime:0};
+function rand(min,max){return Math.random()*(max-min)+min;}
+function spawnAsteroid(){
+  state.asteroids.push({x:rand(20,780),y:-20,vy:rand(60,120)*state.speed/60,width:32,height:32});
+}
+function updateUI(){scoreEl.textContent=state.score;livesEl.textContent=state.lives;levelEl.textContent=state.level;}
+function update(dt){if(!state.running||state.paused)return;const speed=260*state.speed;if(state.keys.left)state.player.vx=-speed;else if(state.keys.right)state.player.vx=speed;else state.player.vx=0;state.player.x+=state.player.vx*dt;state.player.x=Math.max(state.player.w/2,Math.min(800-state.player.w/2,state.player.x));state.lastSpawn+=dt*1000;if(state.lastSpawn>state.spawnInterval){spawnAsteroid();state.lastSpawn=0;}for(let i=state.asteroids.length-1;i>=0;i--){const a=state.asteroids[i];a.y+=a.vy*dt*60;if(a.y-a.height>540){state.asteroids.splice(i,1);state.score+=1;}if(Math.abs(a.x-state.player.x)<(a.width/2+state.player.w/2)&&Math.abs(a.y-state.player.y)<(a.height/2+state.player.h/2)){state.asteroids.splice(i,1);state.lives--;crashSound.play();if(state.lives<=0)state.running=false;}}if(state.keys.boost){boostSound.play();}if(state.score>0&&state.score%10===0){state.level=1+Math.floor(state.score/10);state.speed=1+state.level*0.1;}updateUI();}
+function draw(){ctx.fillStyle='#001219';ctx.fillRect(0,0,800,540);state.asteroids.forEach(a=>{
+  // Draw airplane as simple pixel plane shape
+  ctx.fillStyle='#ff0000';
+  ctx.fillRect(a.x-8,a.y-4,16,8); // body
+  ctx.fillRect(a.x-12,a.y-2,4,4); // left wing
+  ctx.fillRect(a.x+8,a.y-2,4,4); // right wing
+  ctx.fillRect(a.x-2,a.y-8,4,4); // nose
+});
+const p=state.player;ctx.fillStyle='#88f6d0';ctx.fillRect(p.x-p.w/2,p.y-p.h/2,p.w,p.h);}
+function loop(timestamp){if(!state.lastTime)state.lastTime=timestamp;const dt=(timestamp-state.lastTime)/1000;state.lastTime=timestamp;update(dt);draw();requestAnimationFrame(loop);}
+startBtn.addEventListener('click',()=>{state.running=true;state.paused=false;requestAnimationFrame(loop);});
+pauseBtn.addEventListener('click',()=>{state.paused=!state.paused;});
+resetBtn.addEventListener('click',()=>{state.running=false;state.paused=false;state.score=0;state.lives=3;state.level=1;state.speed=1;state.asteroids=[];state.player.x=400;draw();updateUI();});
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')state.keys.left=true;if(e.key==='ArrowRight'||e.key==='d')state.keys.right=true;if(e.key==='ArrowUp'||e.key==='w')state.keys.boost=true;});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')state.keys.left=false;if(e.key==='ArrowRight'||e.key==='d')state.keys.right=false;if(e.key==='ArrowUp'||e.key==='w')state.keys.boost=false;});
+})();
+</script>
+</body>
+</html>
